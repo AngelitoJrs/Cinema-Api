@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reserva de Asientos | Cinema Premium</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: #0f172a; color: white; }
+        .seat { transition: all 0.2s; cursor: pointer; }
+        .seat.available { background: #1e293b; border: 1px solid #334155; }
+        .seat.available:hover { background: #3b82f6; transform: scale(1.1); }
+        .seat.locked { background: #f59e0b; cursor: not-allowed; animation: pulse 2s infinite; }
+        .seat.sold { background: #ef4444; cursor: not-allowed; opacity: 0.6; }
+        .seat.selected { background: #10b981; box-shadow: 0 0 15px #10b981; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        /* Pantalla curva mejorada */
+        .screen { 
+            background: linear-gradient(to bottom, #38bdf8, transparent); 
+            height: 50px; 
+            border-radius: 50% / 100% 100% 0 0; 
+        }
+    </style>
+</head>
+
+<body class="p-8">
+    <div class="max-w-4xl mx-auto">
+        
+        <div class="mb-8">
+            <button onclick="goBackToShowtimes()" class="flex items-center text-blue-400 hover:text-blue-300 transition-colors font-medium">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                Volver a Horarios
+            </button>
+        </div>
+
+        <header class="text-center mb-12">
+            <h2 class="text-3xl font-bold mb-2">Selecciona tus asientos</h2>
+            <div id="timer" class="hidden text-orange-400 font-mono text-lg animate-pulse"></div>
+        </header>
+
+        <div class="relative mb-20 px-4">
+            <div class="screen w-full shadow-[0_15px_30px_rgba(56,189,248,0.2)] flex items-center justify-center">
+                <span class="text-xs uppercase tracking-[0.4em] text-blue-100 mt-6 font-bold opacity-50">Pantalla</span>
+            </div>
+        </div>
+
+        <div class="flex justify-center mb-12">
+            <div id="seat-map" class="grid grid-cols-5 md:grid-cols-10 gap-3 md:gap-4 p-4 bg-slate-800/20 rounded-2xl border border-slate-700/50">
+                </div>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-6 mb-12 text-sm bg-slate-800/40 p-5 rounded-2xl border border-slate-700/30">
+            <div class="flex items-center gap-3"><div class="w-5 h-5 bg-slate-700 rounded-md"></div> Disponible</div>
+            <div class="flex items-center gap-3"><div class="w-5 h-5 bg-yellow-500 rounded-md"></div> Bloqueado</div>
+            <div class="flex items-center gap-3"><div class="w-5 h-5 bg-red-500 rounded-md opacity-60"></div> Ocupado</div>
+            <div class="flex items-center gap-3"><div class="w-5 h-5 bg-emerald-500 rounded-md shadow-[0_0_10px_#10b981]"></div> Selección</div>
+        </div>
+
+        <div class="text-center">
+            <button id="btnReserve" onclick="processBooking()" disabled 
+                class="bg-blue-600 disabled:bg-slate-700 disabled:cursor-not-allowed px-14 py-4 rounded-full font-bold text-lg transition-all hover:bg-blue-500 shadow-xl shadow-blue-900/20 active:scale-95">
+                Confirmar Reserva
+            </button>
+        </div>
+    </div>
+
+    <div id="checkoutModal" class="hidden fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div class="p-8">
+                <h3 class="text-2xl font-bold text-white mb-2">Finalizar Reserva</h3>
+                <p class="text-slate-400 text-sm mb-8">Confirma los detalles de tu asiento para completar el pago.</p>
+                
+                <div class="bg-slate-900/50 rounded-2xl p-6 space-y-4 mb-8 border border-slate-700/50">
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-400">Asiento:</span>
+                        <span id="summary-seat" class="text-blue-400 font-bold text-xl tracking-tight">--</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-400">Total a pagar:</span>
+                        <span id="summary-price" class="text-emerald-400 font-bold text-xl tracking-tight">--</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-4">
+                    <button onclick="executePayment()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-2xl transition-all shadow-lg shadow-blue-900/40">
+                        Confirmar y Pagar
+                    </button>
+                    <button onclick="cancelBooking()" class="w-full bg-transparent hover:bg-slate-700 text-slate-400 font-medium py-3 rounded-2xl transition-all">
+                        Cancelar y salir
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ticketModal" class="hidden fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="bg-white text-gray-900 rounded-3xl overflow-hidden max-w-sm w-full shadow-2xl transform transition-all">
+            <div class="bg-blue-600 p-6 text-white text-center">
+                <h3 class="text-xl font-black uppercase tracking-[0.2em]">Ticket Digital</h3>
+            </div>
+            <div class="p-8">
+                <div class="border-b-2 border-dashed border-gray-200 pb-6 mb-6">
+                    <p class="text-[10px] text-gray-400 uppercase font-bold tracking-widest mb-1">Estado del Pago</p>
+                    <p class="text-xl font-bold text-emerald-600">✓ Confirmado</p>
+                </div>
+                <div class="grid grid-cols-2 gap-6 mb-8">
+                    <div>
+                        <p class="text-[10px] text-gray-400 uppercase font-bold tracking-widest mb-1">Asiento</p>
+                        <p id="t_seat" class="text-2xl font-black text-blue-600">--</p>
+                    </div>
+                    
+            </div>
+            <button onclick="window.location.reload()" class="w-full bg-gray-900 text-white py-5 font-bold hover:bg-black transition-colors">
+                Finalizar
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const showtimeId = urlParams.get('id');
+        let selectedSeatId = null;
+        let pagoConfirmado = false;
+        let timerInterval = null;
+        let precioFuncion = 0;
+
+        async function loadSeats() {
+            const res = await fetch(`http://localhost:3000/api/seats/showtime/${showtimeId}`);
+            const seats = await res.json();
+            const container = document.getElementById('seat-map');
+            container.innerHTML = '';
+
+            seats.forEach(seat => {
+                const div = document.createElement('div');
+                div.className = `seat ${seat.status} h-10 w-10 md:h-12 md:w-12 rounded-t-xl flex items-center justify-center text-[10px] font-bold`;
+                div.innerText = seat.seat_label;
+                
+                if (seat.status === 'available') {
+                    div.onclick = () => selectSeat(seat.id, div);
+                }
+                container.appendChild(div);
+            });
+        }
+
+        async function loadShowtimeDetails() {
+            try {
+                const res = await fetch(`http://localhost:3000/api/showtimes/${showtimeId}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    precioFuncion = Number(data.price); 
+                } else {
+                    precioFuncion = 10.50;
+                }
+            } catch (e) {
+                precioFuncion = 10.50;
+            }
+        }
+
+        function selectSeat(id, element) {
+            document.querySelectorAll('.seat.selected').forEach(el => el.classList.remove('selected'));
+            element.classList.add('selected');
+            selectedSeatId = id;
+            document.getElementById('btnReserve').disabled = false;
+        }
+
+        async function processBooking() {
+            const token = localStorage.getItem('token');
+            if (!token) return alert("Inicia sesión primero");
+
+            try {
+                const res = await fetch('http://localhost:3000/api/booking/lock', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ seatId: selectedSeatId })
+                });
+                
+                const data = await res.json();
+                if (res.ok) {
+                    const seatLabel = document.querySelector('.seat.selected').innerText;
+                    document.getElementById('summary-seat').innerText = seatLabel;
+                    document.getElementById('summary-price').innerText = `$${precioFuncion.toFixed(2)}`;
+                    document.getElementById('checkoutModal').classList.remove('hidden');
+                    startTimer();
+                } else {
+                    alert(data.message);
+                    loadSeats();
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        async function executePayment() {
+            const token = localStorage.getItem('token');
+            try {
+                const res = await fetch('http://localhost:3000/api/booking/confirm', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ seatId: selectedSeatId })
+                });
+
+                if (res.ok) {
+                    pagoConfirmado = true;
+                    clearInterval(timerInterval);
+                    document.getElementById('checkoutModal').classList.add('hidden');
+                    document.getElementById('t_seat').innerText = document.getElementById('summary-seat').innerText;
+                    document.getElementById('ticketModal').classList.remove('hidden');
+                } else {
+                    const data = await res.json();
+                    alert(data.message);
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        async function cancelBooking() {
+            const token = localStorage.getItem('token');
+            try {
+                const res = await fetch('http://localhost:3000/api/booking/unlock', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ seatId: parseInt(selectedSeatId) })
+                });
+
+                if (res.ok) {
+                    clearInterval(timerInterval);
+                    document.getElementById('timer').classList.add('hidden');
+                    document.getElementById('checkoutModal').classList.add('hidden');
+                    selectedSeatId = null;
+                    document.getElementById('btnReserve').disabled = true;
+                    await loadSeats();
+                }
+            } catch (e) { console.error("Error al cancelar:", e); }
+        }
+
+        function startTimer() {
+            const timerEl = document.getElementById('timer');
+            timerEl.classList.remove('hidden');
+            let timeLeft = 60; 
+            if (timerInterval) clearInterval(timerInterval);
+            
+            timerInterval = setInterval(() => {
+                const mins = Math.floor(timeLeft / 60);
+                const secs = timeLeft % 60;
+                timerEl.innerText = `Tiempo para completar pago: ${mins}:${secs < 10 ? '0' : ''}${secs}`;
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    alert("El tiempo ha expirado.");
+                    window.location.reload();
+                }
+                timeLeft--;
+            }, 1000);
+        }
+
+        function goBackToShowtimes() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const movieId = urlParams.get('movieId');
+            window.location.href = movieId ? `showtimes.html?movieId=${movieId}` : 'showtimes.html';
+            function volverAHorarios() {
+            window.history.back(); 
+            }
+        }
+
+        window.addEventListener('beforeunload', () => {
+            if (selectedSeatId && !pagoConfirmado) {
+                const token = localStorage.getItem('token');
+                const data = JSON.stringify({ seatId: selectedSeatId });
+                const blob = new Blob([data], { type: 'application/json' });
+                navigator.sendBeacon('http://localhost:3000/api/booking/unlock', blob);
+            }
+        });
+
+        async function init() {
+            await loadShowtimeDetails();
+            await loadSeats();
+        }
+
+        init();
+    </script>
+</body>
+</html>

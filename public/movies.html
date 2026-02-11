@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Cartelera | Cinema API</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .line-clamp-custom {
+            display: -webkit-box !important;
+            -webkit-box-orient: vertical !important;
+            -webkit-line-clamp: 3 !important;
+            line-clamp: 3 !important; 
+            overflow: hidden !important;
+        }
+        .line-clamp-none {
+            display: block !important;
+            -webkit-line-clamp: unset !important;
+            line-clamp: unset !important;
+            overflow: visible !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white p-8">
+    
+    <nav class="flex justify-between items-center mb-10 border-b border-gray-800 pb-5">
+        <h1 class="text-3xl font-bold text-blue-500">Cinema <span class="text-white">API</span></h1>
+        <div class="flex gap-4">
+            <a id="adminBtn" href="admin.html" class="hidden bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg text-sm font-bold transition-all self-center">
+                Panel Admin
+            </a>
+            <span id="userName" class="text-gray-400 self-center"></span>
+            <button onclick="logout()" class="bg-red-600 px-4 py-2 rounded-lg text-sm hover:bg-red-700 transition-colors">Cerrar Sesión</button>
+        </div>
+    </nav>
+
+    <h2 class="text-2xl font-bold mb-6 border-l-4 border-blue-500 pl-3">En Cartelera</h2>
+    <div id="movies-grid" class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 items-start">
+        </div>
+
+    <script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = 'index.html';
+
+    // 1. Manejo seguro de la interfaz de usuario
+    try {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        
+        // El operador ?. (optional chaining) evita que el código falle si el ID no existe
+        const adminBtn = document.getElementById('adminBtn');
+        if (payload.role === 'admin' && adminBtn) {
+            adminBtn.classList.remove('hidden');
+        }
+
+        const userNameDisplay = document.getElementById('userName');
+        if (userNameDisplay) {
+            userNameDisplay.innerText = payload.username || '';
+        }
+    } catch (e) {
+        console.error("Error al procesar el token o la UI");
+    }
+
+    // 2. Cargar Películas
+    async function fetchMovies() {
+        try {
+            const res = await fetch('http://localhost:3000/api/movies');
+            const movies = await res.json();
+            const grid = document.getElementById('movies-grid');
+            if (!grid) return;
+
+            grid.innerHTML = movies.map(movie => {
+                const description = movie.description || 'Sin descripción disponible.';
+                const isLong = description.length > 150;
+                
+                return `
+                    <div class="bg-gray-800 rounded-xl overflow-hidden border border-gray-700 p-4 flex flex-col h-full shadow-lg">
+                        <img src="${movie.image_url || 'https://via.placeholder.com/300x450'}" class="w-full h-64 object-cover rounded-lg">
+                        <div class="p-2 flex-grow">
+                            <h3 class="font-bold text-lg text-blue-400 mt-2">${movie.title}</h3>
+                            <p class="text-gray-400 text-xs mb-2">${movie.duration_min} min</p>
+                            <div class="text-sm text-gray-300">
+                                <p id="desc-${movie.id}" class="line-clamp-custom">${description}</p>
+                                ${isLong ? `<button onclick="toggleDesc('${movie.id}')" id="btn-${movie.id}" class="text-blue-500 text-xs font-bold mt-1">Ver más...</button>` : ''}
+                            </div>
+                        </div>
+                        <button onclick="viewShowtimes(${movie.id})" class="w-full bg-blue-600 hover:bg-blue-700 py-2 rounded-lg font-bold mt-4 transition-all">
+                            Ver Funciones
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            console.error("Error cargando películas:", err);
+        }
+    }
+
+    function toggleDesc(id) {
+        const p = document.getElementById(`desc-${id}`);
+        const b = document.getElementById(`btn-${id}`);
+        if (p.classList.contains('line-clamp-custom')) {
+            p.classList.remove('line-clamp-custom');
+            b.innerText = "Ver menos";
+        } else {
+            p.classList.add('line-clamp-custom');
+            b.innerText = "Ver más...";
+        }
+    }
+
+    function viewShowtimes(id) {
+        // Guardamos el ID en la memoria para que showtimes.html lo encuentre pase lo que pase
+        sessionStorage.setItem('currentMovieId', id);
+        window.location.href = `showtimes.html?movieId=${id}`;
+    }
+
+    fetchMovies();
+</script>
+</body>
+</html>
